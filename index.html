@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Rooftop Sniper Campaign</title>
+<style>
+body {
+  margin:0;
+  overflow:hidden;
+  font-family: Arial, sans-serif;
+  background:#87ceeb;
+}
+canvas {
+  display:block;
+}
+#hud {
+  position:absolute;
+  top:10px;
+  left:10px;
+  color:#0f0;
+  font-family:monospace;
+  z-index:10;
+}
+#home {
+  position:absolute;
+  top:0; left:0;
+  width:100%; height:100%;
+  background:rgba(0,0,0,0.9);
+  color:#0f0;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  z-index:20;
+}
+button {
+  font-size:18px;
+  margin:5px;
+  padding:10px 20px;
+}
+#shop {
+  margin-top:20px;
+}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud" style="display:none">
+  Ammo: <span id="ammo">5</span><br>
+  Score: <span id="score">0</span><br>
+  Weapon: <span id="weaponName">Basic Rifle</span>
+</div>
+
+<div id="home">
+  <h1>🏠 Rooftop Sniper Campaign</h1>
+  <div>Money: $<span id="money">0</span></div>
+  <div id="missions">
+    <h2>MISSIONS</h2>
+    <button onclick="startMission(0)">Mission 1 - Tutorial</button>
+    <button onclick="startMission(1)">Mission 2 - Moving Targets</button>
+    <button onclick="startMission(2)">Mission 3 - Mixed Threats</button>
+  </div>
+  <div id="shop">
+    <h2>SHOP</h2>
+    <button onclick="buyUpgrade('scope')">Buy Scope ($50)</button>
+    <button onclick="buyUpgrade('silencer')">Buy Silencer ($30)</button>
+    <button onclick="buyUpgrade('bipod')">Buy Bipod ($40)</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+canvas.width = innerWidth;
+canvas.height = innerHeight;
+
+let money = 0;
+let ammo = 5;
+let score = 0;
+let weapon = {
+  name:"Basic Rifle",
+  scope:false,
+  silencer:false,
+  bipod:false,
+  ammo:5,
+};
+let aiming = false;
+let mouse = {x:canvas.width/2, y:canvas.height/2};
+let targets = [];
+let missionActive = false;
+let gunRecoil = 0;
+
+// Missions setup
+const missions = [
+  {
+    name:"Mission 1",
+    reward:50,
+    targets:[
+      {x:400,y:400,type:"speaker"},
+      {x:600,y:450,type:"car"},
+    ]
+  },
+  {
+    name:"Mission 2",
+    reward:80,
+    targets:[
+      {x:300,y:420,type:"car"},
+      {x:700,y:500,type:"car"},
+      {x:500,y:380,type:"speaker"},
+    ]
+  },
+  {
+    name:"Mission 3",
+    reward:120,
+    targets:[
+      {x:200,y:420,type:"car"},
+      {x:400,y:400,type:"speaker"},
+      {x:600,y:450,type:"car"},
+      {x:800,y:420,type:"speaker"},
+    ]
+  }
+];
+
+function showHome(){
+  document.getElementById("home").style.display="flex";
+  document.getElementById("hud").style.display="none";
+}
+
+function updateHUD(){
+  document.getElementById("ammo").textContent = weapon.ammo;
+  document.getElementById("score").textContent = score;
+  document.getElementById("weaponName").textContent = weapon.name;
+  document.getElementById("money").textContent = money;
+}
+
+function buyUpgrade(up){
+  if(up==="scope" && money>=50){
+    money-=50; weapon.scope=true; weapon.name="Scoped Rifle";
+  }
+  if(up==="silencer" && money>=30){
+    money-=30; weapon.silencer=true; weapon.name="Silenced Rifle";
+  }
+  if(up==="bipod" && money>=40){
+    money-=40; weapon.bipod=true; weapon.name="Bipod Rifle";
+  }
+  updateHUD();
+}
+
+function startMission(idx){
+  missionActive = true;
+  document.getElementById("home").style.display="none";
+  document.getElementById("hud").style.display="block";
+  ammo = weapon.ammo;
+  score = 0;
+  targets = missions[idx].targets.map(t=>({...t,alive:true}));
+  currentMissionReward = missions[idx].reward;
+}
+
+canvas.addEventListener("mousemove", e=>{
+  const rect = canvas.getBoundingClientRect();
+  mouse.x = e.clientX - rect.left;
+  mouse.y = e.clientY - rect.top;
+});
+
+canvas.addEventListener("mousedown", ()=>{
+  if(!missionActive) return;
+  if(ammo<=0) return;
+  ammo--;
+  gunRecoil = aiming?5:15;
+
+  // Check hits
+  targets.forEach(t=>{
+    if(!t.alive) return;
+    let hitbox = t.type==="car"?40:30;
+    if(Math.abs(t.x - mouse.x)<hitbox && Math.abs(t.y - mouse.y)<hitbox){
+      t.alive=false;
+      score += t.type==="car"?100:200;
+    }
+  });
+  updateHUD();
+});
+
+document.addEventListener("keydown", e=>{
+  if(e.key.toLowerCase()==="t") aiming=true;
+  if(e.key.toLowerCase()==="r") ammo=weapon.ammo;
+});
+
+document.addEventListener("keyup", e=>{
+  if(e.key.toLowerCase()==="t") aiming=false;
+});
+
+function drawBackground(){
+  // Sky
+  let gradient = ctx.createLinearGradient(0,0,0,canvas.height);
+  gradient.addColorStop(0,"#87ceeb");
+  gradient.addColorStop(1,"#d9f2ff");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // Rooftop
+  ctx.fillStyle="#555";
+  ctx.fillRect(0,canvas.height*0.7,canvas.width,canvas.height*0.3);
+
+  // City skyline
+  for(let i=0;i<20;i++){
+    ctx.fillStyle="#333";
+    ctx.fillRect(i*100,canvas.height*0.4,80,canvas.height*0.3);
+  }
+}
+
+function drawTargets(){
+  targets.forEach(t=>{
+    if(!t.alive) return;
+    t.x += t.type==="car"?1:0;
+    if(t.x>canvas.width) t.x=-50;
+
+    ctx.fillStyle = t.type==="car"?"#900":"#ccc";
+    ctx.fillRect(t.x-20,t.y-10,40,20);
+  });
+}
+
+function drawGun(){
+  // Simple gun at bottom
+  ctx.fillStyle="#222";
+  ctx.fillRect(canvas.width/2-15,canvas.height-80,30,80);
+  ctx.fillStyle="#444";
+  ctx.fillRect(canvas.width/2-5,canvas.height-100,10,20);
+}
+
+function drawScope(){
+  ctx.strokeStyle="rgba(0,255,0,0.8)";
+  ctx.lineWidth=2;
+  ctx.beginPath();
+  ctx.arc(canvas.width/2,canvas.height/2,150,0,Math.PI*2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(canvas.width/2-200,canvas.height/2);
+  ctx.lineTo(canvas.width/2+200,canvas.height/2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(canvas.width/2,canvas.height/2-200);
+  ctx.lineTo(canvas.width/2,canvas.height/2+200);
+  ctx.stroke();
+}
+
+function drawCrosshair(){
+  ctx.strokeStyle="#0f0";
+  ctx.beginPath();
+  ctx.moveTo(canvas.width/2-10,canvas.height/2);
+  ctx.lineTo(canvas.width/2+10,canvas.height/2);
+  ctx.stroke();
+}
+
+function checkMissionEnd(){
+  if(targets.every(t=>!t.alive)){
+    missionActive=false;
+    money += currentMissionReward;
+    alert("Mission Complete! Earned $"+currentMissionReward);
+    showHome();
+  }
+}
+
+function gameLoop(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  drawBackground();
+  drawTargets();
+  drawGun();
+  if(aiming) drawScope(); else drawCrosshair();
+  if(missionActive) checkMissionEnd();
+  requestAnimationFrame(gameLoop);
+}
+
+updateHUD();
+gameLoop();
+</script>
+</body>
+</html>
